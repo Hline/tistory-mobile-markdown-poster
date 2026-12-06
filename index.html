@@ -7,6 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>티스토리 마크다운 포스터 (모바일 & PC)</title>
+  <link rel="icon" href="data:,">
   
   <!-- Marked.js (Markdown Parser) -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -85,10 +86,12 @@
     }
     .url-input-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
     .url-input {
-      flex: 1;
+      flex: 1 1 200px;
+      min-width: 0;
       padding: 11px 14px;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -127,10 +130,16 @@
     /* Main Editor Card */
     .card {
       background: var(--card-bg);
+      border: 2px dashed transparent;
       border-radius: var(--radius);
       padding: 18px;
       margin-bottom: 16px;
       box-shadow: var(--shadow);
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .card.drag-over {
+      border-color: var(--primary);
+      background-color: var(--primary-light);
     }
     .card-title {
       font-size: 1rem;
@@ -139,6 +148,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* Mobile Markdown Toolbar */
@@ -182,7 +199,7 @@
       padding: 14px;
       border: 1px solid var(--border);
       border-radius: 8px;
-      font-size: 0.95rem;
+      font-size: 1rem;
       background-color: #fafbfc;
       font-family: Consolas, Monaco, "Courier New", monospace;
       line-height: 1.6;
@@ -235,6 +252,7 @@
     .btn-sm {
       padding: 8px 14px;
       font-size: 0.85rem;
+      min-height: 40px;
     }
 
     /* Preview Container */
@@ -242,6 +260,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-bottom: 12px;
     }
     .preview-body {
@@ -345,6 +365,22 @@
       margin-top: 4px;
     }
 
+    @media (max-width: 600px) {
+      .url-input-row .btn {
+        width: 100%;
+      }
+      .card-title {
+        gap: 10px;
+      }
+      .card-actions {
+        width: 100%;
+        justify-content: flex-end;
+      }
+      .btn-sm {
+        min-height: 44px;
+      }
+    }
+
     @media (min-width: 768px) {
       body {
         padding: 24px 24px 100px 24px;
@@ -386,10 +422,14 @@
   </div>
 
   <!-- Markdown Editor Card -->
-  <div class="card">
+  <div class="card" id="mdEditorCard">
     <div class="card-title">
       <span>✍️ 마크다운 본문 작성</span>
-      <button class="btn btn-outline btn-sm" id="clearTextBtn" type="button" style="color: #ef4444; border-color: #fca5a5;">🗑️ 본문 초기화</button>
+      <div class="card-actions">
+        <input type="file" id="mdFileInput" accept=".md,.markdown,text/markdown,text/plain" style="display: none;">
+        <button class="btn btn-outline btn-sm" id="uploadMdBtn" type="button">📂 .md 불러오기</button>
+        <button class="btn btn-outline btn-sm" id="clearTextBtn" type="button" style="color: #ef4444; border-color: #fca5a5;">🗑️ 본문 초기화</button>
+      </div>
     </div>
 
     <!-- Mobile Markdown Quick Toolbar -->
@@ -565,6 +605,94 @@
       mdInput.value = '';
       updatePreview();
       showToast('🗑️ 본문이 초기화되었습니다.', '새로운 내용을 입력하세요.');
+    }
+  });
+
+  // .md / .markdown 파일 불러오기 (파일 선택 & 드래그 앤 드롭)
+  const mdEditorCard = document.getElementById('mdEditorCard');
+  const uploadMdBtn = document.getElementById('uploadMdBtn');
+  const mdFileInput = document.getElementById('mdFileInput');
+
+  function handleMarkdownFile(file) {
+    if (!file) return;
+
+    if (!/\.(md|markdown)$/i.test(file.name)) {
+      showToast('❌ 지원하지 않는 파일 형식입니다', '.md 또는 .markdown 파일만 업로드할 수 있습니다.');
+      mdFileInput.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = typeof e.target.result === 'string' ? e.target.result : '';
+      if (!content.trim()) {
+        showToast('⚠️ 빈 파일입니다', '내용이 있는 마크다운 파일을 선택해 주세요.');
+        mdFileInput.value = '';
+        return;
+      }
+
+      if (mdInput.value.trim()) {
+        const confirmed = confirm('현재 작성 중인 본문이 있습니다. 선택한 파일 내용으로 덮어쓰시겠습니까?');
+        if (!confirmed) {
+          mdFileInput.value = '';
+          return;
+        }
+      }
+
+      mdInput.value = content;
+      updatePreview();
+      mdFileInput.value = '';
+      showToast('📂 마크다운 파일을 불러왔습니다', file.name);
+    };
+    reader.onerror = () => {
+      mdFileInput.value = '';
+      showToast('❌ 파일을 읽을 수 없습니다', '파일 읽기 중 오류가 발생했습니다.');
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  uploadMdBtn.addEventListener('click', () => {
+    mdFileInput.click();
+  });
+
+  mdFileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) {
+      handleMarkdownFile(file);
+    }
+  });
+
+  let dragCounter = 0;
+  mdEditorCard.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter++;
+    mdEditorCard.classList.add('drag-over');
+  });
+
+  mdEditorCard.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    mdEditorCard.classList.add('drag-over');
+  });
+
+  mdEditorCard.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter = Math.max(0, dragCounter - 1);
+    if (dragCounter === 0) {
+      mdEditorCard.classList.remove('drag-over');
+    }
+  });
+
+  mdEditorCard.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter = 0;
+    mdEditorCard.classList.remove('drag-over');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) {
+      handleMarkdownFile(file);
     }
   });
 
