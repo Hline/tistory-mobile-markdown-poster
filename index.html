@@ -587,9 +587,39 @@
     breaks: true
   });
 
+  // CommonMark 문장부호+조사 인접으로 인한 ** 미파싱 보정 (코드 블록/인라인 코드 제외)
+  function parseMarkdownSafe(rawMarkdown) {
+    if (!rawMarkdown) return '';
+    const OPEN_SENTINEL = '\uE000 ';
+    const CLOSE_SENTINEL = ' \uE001';
+    const isWordChar = (ch) => Boolean(ch) && /[^\s\p{P}]/u.test(ch);
+    const isPunctChar = (ch) => Boolean(ch) && /\p{P}/u.test(ch);
+
+    const codePattern = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g;
+    const segments = rawMarkdown.split(codePattern);
+
+    const preprocessed = segments.map((seg, idx) => {
+      if (idx % 2 === 1) return seg; // 코드 블록 및 인라인 코드는 원문 유지
+      return seg.replace(/\*\*([^\n]+?)\*\*/g, (match, inner, offset, str) => {
+        if (!inner || /^\s|\s$/.test(inner)) return match;
+        const prevChar = offset > 0 ? str[offset - 1] : '';
+        const nextChar = offset + match.length < str.length ? str[offset + match.length] : '';
+        const needOpenPad = isWordChar(prevChar) && isPunctChar(inner[0]);
+        const needClosePad = isPunctChar(inner[inner.length - 1]) && isWordChar(nextChar);
+        if (!needOpenPad && !needClosePad) return match;
+        return `${needOpenPad ? OPEN_SENTINEL : ''}**${inner}**${needClosePad ? CLOSE_SENTINEL : ''}`;
+      });
+    }).join('');
+
+    return marked.parse(preprocessed)
+      .replace(/\uE000 /g, '')
+      .replace(/ \uE001/g, '')
+      .replace(/[\uE000\uE001]/g, '');
+  }
+
   function updatePreview() {
     const rawMarkdown = mdInput.value;
-    previewArea.innerHTML = marked.parse(rawMarkdown);
+    previewArea.innerHTML = parseMarkdownSafe(rawMarkdown);
     localStorage.setItem(DRAFT_STORAGE_KEY, rawMarkdown);
   }
 
@@ -773,7 +803,7 @@
 
   function generateInlinedHtml(rawMarkdown) {
     const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = marked.parse(rawMarkdown);
+    tempDiv.innerHTML = parseMarkdownSafe(rawMarkdown);
 
     // 1. Heading styles
     tempDiv.querySelectorAll('h1').forEach(el => {
